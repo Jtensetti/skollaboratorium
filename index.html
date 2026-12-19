@@ -2438,8 +2438,9 @@ const TOOLS = {
       if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; btn.textContent = 'Starta mikrofonanalys'; return; }
       try {
         micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') await ac.resume();
-        const src = ac.createMediaStreamSource(micStream), an = ac.createAnalyser(); an.fftSize = 2048; src.connect(an);
+        ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume();
+        let src; try { src = ac.createMediaStreamSource(micStream); } catch (er) { const sr = (micStream.getAudioTracks()[0].getSettings() || {}).sampleRate; if (osc) { osc.stop(); osc = null; updateToneLabel(); } try { ac.close(); } catch (x) {} ac = new (window.AudioContext || window.webkitAudioContext)(sr ? { sampleRate: sr } : undefined); src = ac.createMediaStreamSource(micStream); }
+        const an = ac.createAnalyser(); an.fftSize = 2048; src.connect(an);
         const tBuf = new Float32Array(an.fftSize), fBuf = new Uint8Array(an.frequencyBinCount);
         btn.textContent = 'Stoppa mikrofon';
         const loop = () => {
@@ -2468,7 +2469,7 @@ const TOOLS = {
           raf = requestAnimationFrame(loop);
         };
         loop();
-      } catch (e) { micStream = null; slMediaError(e, 'mikrofonen'); }
+      } catch (e) { if (micStream) micStream.getTracks().forEach(t => t.stop()); micStream = null; slMediaError(e, 'mikrofonen'); }
     };
     document.getElementById('akFreezeBtn').onclick = e => { frozen = !frozen; e.target.textContent = frozen ? 'Återuppta live' : 'Frys bild'; };
     const freqIn = document.getElementById('akFreqIn'), waveSel = document.getElementById('akWave'), toneBtn = document.getElementById('akToneBtn');
@@ -3255,7 +3256,7 @@ function slMediaError(e, what) {
   else if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'not-allowed' || name === 'service-not-allowed') msg = inFrame ? `${Cap} är blockerad i den inbäddade rutan. Öppna SkolLabbet i en egen flik och försök igen.` : `Åtkomst till ${what} nekades. Tillåt den via ikonen i adressfältet och försök igen.`;
   else if (name === 'NotFoundError' || name === 'OverconstrainedError') msg = what === 'kameran' ? 'Ingen kamera hittades.' : 'Ingen mikrofon hittades.';
   else if (name === 'NotReadableError' || name === 'AbortError') msg = `${Cap} används redan av ett annat program.`;
-  else msg = `Kunde inte starta ${what}.`;
+  else msg = `Kunde inte starta ${what}${name ? ' (' + name + (e.message ? ': ' + e.message : '') + ')' : ''}.`;
   toast(msg); clearTimeout(window._toastT); window._toastT = setTimeout(() => document.getElementById('toast').classList.add('hidden'), 7000);
 }
 
